@@ -1,5 +1,5 @@
 {
-  "latest": "4.2.1.11",
+  "latest": "4.2.1.52",
   "history": [
     {
       "version": "4.1.15.56",
@@ -90,9 +90,16 @@
       "version": "4.2.1.11",
       "file": "WeChatWin_4.2.1.11.exe",
       "at": 1795776902
+    },
+    {
+      "version": "4.2.1.52",
+      "file": "WeChatWin_4.2.1.52.exe",
+      "at": 1796749343
     }
   ],
-  "last_modified": "Fri, 27 Nov 2026 09:17:55 GMT",
-  "size": 269963808,
-  "url": "https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.1.exe"
+  "last_modified": "Tue, 08 Dec 2026 09:39:46 GMT",
+  "size": 259035616,
+  "url": "https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.1.exe",
+  "mirror_pending": true,
+  "mirror_attempts": 0
 }
