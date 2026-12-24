@@ -35,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Callable, TypeVar
 from urllib.parse import quote, urlsplit
@@ -297,10 +298,29 @@ def release(path: Path, version: str, source_url: str, last_modified: str = "",
 
 
 def mirror_configured() -> bool:
-    return all(
-        os.environ.get(k, "")
-        for k in ("UPLOAD_TICKET_URL", "UPLOAD_TOKEN_HEADER", "UPLOAD_TOKEN")
+    # s2s 签名时代：只需票口地址与私钥材料（key_id.txt 与 ed25519.key 同目录）
+    return bool(os.environ.get("UPLOAD_TICKET_URL")) and all(
+        os.environ.get(k, "") for k in ("S2S_KEY_FILE", "S2S_KEY_ID")
     )
+
+
+def s2s_headers(url: str, body: bytes) -> dict:
+    """统一 s2s 签名四头（ahy-s2s 协议 v1）：
+    content = v1|METHOD|PATH?QUERY|ts|nonce|sha256hex(body)。
+    私钥文件 = base64(Go 裸私钥 64 字节)，前 32 字节是 seed。"""
+    from pathlib import Path as _P
+    from urllib.parse import urlsplit as _split
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    raw = base64.b64decode(_P(os.environ["S2S_KEY_FILE"]).read_text().strip())
+    key = Ed25519PrivateKey.from_private_bytes(raw[:32])
+    u = _split(url)
+    path = u.path or "/"
+    ts = str(int(time.time()))
+    nonce = "n-" + uuid.uuid4().hex
+    content = f"v1|POST|{path}?{u.query}|{ts}|{nonce}|{hashlib.sha256(body).hexdigest()}" if u.query else         f"v1|POST|{path}|{ts}|{nonce}|{hashlib.sha256(body).hexdigest()}"
+    sig = base64.b64encode(key.sign(content.encode())).decode()
+    return {"X-S2S-Key-Id": os.environ["S2S_KEY_ID"], "X-S2S-Timestamp": ts,
+            "X-S2S-Nonce": nonce, "X-S2S-Signature": sig}
 
 
 class V2Unavailable(Exception):
@@ -445,8 +465,9 @@ def form_upload(ticket: dict, path: Path) -> str:
 def mirror(path: Path) -> tuple[str, str, bool]:
     """Mirror the file to your own bucket via your own signed-ticket endpoint.
 
-    Contract (all values from Secrets, nothing hardcoded):
-      POST $UPLOAD_TICKET_URL   header { $UPLOAD_TOKEN_HEADER: $UPLOAD_TOKEN }
+    Contract (s2s Ed25519 signing, secrets from env):
+      POST $UPLOAD_TICKET_URL   headers X-S2S-Key-Id/Timestamp/Nonce/Signature (see s2s_headers)
+      env S2S_KEY_FILE (base64 Go raw private key) + S2S_KEY_ID
       body {"filename": "..."}  -> {"data": {"token", "key", "upload_url"}}
       then qiniu resumable v2 part uploads against the ticket host's origin
       (token + key + bucket-parsed-from-token are all the v2 API needs); a
@@ -459,17 +480,18 @@ def mirror(path: Path) -> tuple[str, str, bool]:
     if not mirror_configured():
         return "未配置镜像", "", False
     endpoint = os.environ["UPLOAD_TICKET_URL"]
-    header = os.environ["UPLOAD_TOKEN_HEADER"]
-    token = os.environ["UPLOAD_TOKEN"]
 
     def pub_url(key: str) -> str:
         base = os.environ.get("MIRROR_PUBLIC_BASE", "").rstrip("/")
         return f"{base}/{key}" if base and key else ""
 
     def once() -> tuple[str, str, bool]:
+        ticket_body = json.dumps({"filename": path.name}).encode()
         r = requests.post(
-            endpoint, json={"filename": path.name},
-            headers={header: token}, timeout=(CONNECT_TIMEOUT, PAGE_TIMEOUT),
+            endpoint, data=ticket_body,
+            headers={"Content-Type": "application/json",
+                     **s2s_headers(endpoint, ticket_body)},
+            timeout=(CONNECT_TIMEOUT, PAGE_TIMEOUT),
         )
         r.raise_for_status()
         body = r.json()
