@@ -120,9 +120,14 @@
       "version": "4.2.2.13",
       "file": "WeChatWin_4.2.2.13.exe",
       "at": 1798111869
+    },
+    {
+      "version": "4.2.2.13",
+      "file": "WeChatWin_4.2.2.13.exe",
+      "at": 1798178717
     }
   ],
-  "last_modified": "Thu, 24 Dec 2026 07:53:51 GMT",
+  "last_modified": "Fri, 25 Dec 2026 05:09:21 GMT",
   "size": 260439288,
   "url": "https://dldir1v6.qq.com/weixin/Universal/Windows/WeChatWin_4.2.2.exe"
 }
