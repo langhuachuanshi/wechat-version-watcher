@@ -467,7 +467,7 @@ def mirror(path: Path) -> tuple[str, str, bool]:
 
     Contract (s2s Ed25519 signing, secrets from env):
       POST $UPLOAD_TICKET_URL   headers X-S2S-Key-Id/Timestamp/Nonce/Signature (see s2s_headers)
-      env S2S_KEY_FILE (base64 Go raw private key) + S2S_KEY_ID
+      env S2S_KEY_FILE (base64 Go raw private key) + S2S_KEY_ID; MIRROR_DIR (default weixin)
       body {"filename": "..."}  -> {"data": {"token", "key", "upload_url"}}
       then qiniu resumable v2 part uploads against the ticket host's origin
       (token + key + bucket-parsed-from-token are all the v2 API needs); a
@@ -486,7 +486,7 @@ def mirror(path: Path) -> tuple[str, str, bool]:
         return f"{base}/{key}" if base and key else ""
 
     def once() -> tuple[str, str, bool]:
-        ticket_body = json.dumps({"filename": path.name}).encode()
+        ticket_body = json.dumps({"dir": os.environ.get("MIRROR_DIR", "weixin"), "filename": path.name}).encode()
         r = requests.post(
             endpoint, data=ticket_body,
             headers={"Content-Type": "application/json",
